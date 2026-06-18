@@ -87,7 +87,7 @@ Rules:
 - Output only the answer text, no preamble, no explanation`, job.Company, job.Company, job.Title, resume, job.Description, job.Company)
 
 	reqBody := map[string]interface{}{
-		"model":      "claude-sonnet-4-20250514",
+		"model":      "claude-sonnet-4-6",
 		"max_tokens": 1024,
 		"messages": []map[string]string{
 			{"role": "user", "content": prompt},

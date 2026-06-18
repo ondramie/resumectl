@@ -60,7 +60,7 @@ func main() {
 	matchCmd.Flags().StringVarP(&companyName, "company", "c", "", "Override company name")
 	matchCmd.Flags().IntVarP(&maxIterations, "iterations", "i", 3, "Max iterations to improve score")
 	matchCmd.Flags().IntVarP(&targetScore, "target", "t", 85, "Target score to stop iterating")
-	matchCmd.Flags().StringVarP(&modelName, "model", "m", "claude-sonnet-4-20250514", "Anthropic model to use")
+	matchCmd.Flags().StringVarP(&modelName, "model", "m", "claude-sonnet-4-6", "Anthropic model to use")
 	matchCmd.Flags().BoolVar(&withCoverLetter, "cover-letter", false, "Also generate a cover letter")
 	rootCmd.AddCommand(matchCmd)
 
