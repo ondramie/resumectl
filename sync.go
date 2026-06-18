@@ -152,7 +152,7 @@ Return ONLY valid JSON array (no markdown):
 If no updates, return: []`, jobList.String(), emailList.String())
 
 	reqBody := map[string]interface{}{
-		"model":      "claude-sonnet-4-20250514",
+		"model":      "claude-sonnet-4-6",
 		"max_tokens": 1000,
 		"messages": []map[string]string{
 			{"role": "user", "content": prompt},

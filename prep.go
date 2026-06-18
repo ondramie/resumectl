@@ -122,7 +122,7 @@ Make them interview-ready.
 Likely concerns or gaps they'll probe (based on the JD vs resume), and how to address them directly if asked.`, resume, job.Company, job.Title, job.Description, job.Company, job.Title, job.Company)
 
 	reqBody := map[string]interface{}{
-		"model":      "claude-sonnet-4-20250514",
+		"model":      "claude-sonnet-4-6",
 		"max_tokens": 4096,
 		"messages": []map[string]string{
 			{"role": "user", "content": prompt},
