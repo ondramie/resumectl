@@ -13,6 +13,8 @@ Self-custodial job hunting CLI. Match your resume against job postings, generate
 
 ## Supported Job Boards
 
+Auto-detected when you pass a URL to `match` or `prep`:
+
 | Board | Method |
 |-------|--------|
 | Greenhouse | API |
@@ -20,14 +22,18 @@ Self-custodial job hunting CLI. Match your resume against job postings, generate
 | Ashby | API |
 | Workable | API |
 | Rippling | Scrape |
-| Generic / PDF | Scrape + JSON-LD |
+| Generic / PDF | Scrape + JSON-LD, falls back to Jina reader for JS-rendered pages |
+
+`scan` searches separate job-listing sources (`--board`): `web3` (default), `remoteok`, `google`, or `all`.
 
 ## Prerequisites
 
-- Go 1.21+
+- Go 1.25+
 - [Anthropic API key](https://console.anthropic.com/)
 - [tectonic](https://tectonic-typesetting.github.io/) (for PDF compilation)
 - [Neon](https://neon.tech) Postgres database
+- Google OAuth credentials + Gmail token (optional, only for `sync`/`gmail-auth`)
+- [SerpAPI key](https://serpapi.com/) (optional, only for `scan --board google`)
 
 ## Setup
 
@@ -41,6 +47,11 @@ Set environment variables (`.env` or `.envrc`):
 export ANTHROPIC_API_KEY=your-key
 export NEON_DB_URL=postgresql://...
 export RESUMECTL_API_TOKEN=your-token   # for the HTTP server
+
+# optional
+export GOOGLE_CREDENTIALS_JSON=...      # for gmail-auth / sync
+export GMAIL_TOKEN_JSON=...             # for sync
+export SERP_API_KEY=your-key            # for scan --board google
 ```
 
 ## CLI Usage
@@ -70,6 +81,17 @@ resumectl pdf results/company/job-id
 
 # Scan job boards
 resumectl scan -q "data engineer,data platform" --board all --location remote
+
+# Generate an interview prep doc (from a URL, or a company/id already matched)
+resumectl prep "https://jobs.lever.co/company/job-id"
+resumectl prep confluent
+
+# Generate a "why do you want to join X" application answer (job must already be matched)
+resumectl why confluent
+
+# Sync application statuses from Gmail
+resumectl gmail-auth   # one-time OAuth setup
+resumectl sync
 
 # Run HTTP server (for iOS app)
 resumectl serve --port 8080
