@@ -4,8 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
@@ -86,11 +90,53 @@ func runGmailAuth(args []string) {
 		os.Exit(1)
 	}
 
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error starting local listener: %v\n", err)
+		os.Exit(1)
+	}
+	defer listener.Close()
+
+	config.RedirectURL = fmt.Sprintf("http://localhost:%d", listener.Addr().(*net.TCPAddr).Port)
+
+	codeCh := make(chan string, 1)
+	errCh := make(chan error, 1)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if msg := r.URL.Query().Get("error"); msg != "" {
+			errCh <- fmt.Errorf("authorization denied: %s", msg)
+			fmt.Fprintln(w, "Authorization failed. You can close this window.")
+			return
+		}
+		code := r.URL.Query().Get("code")
+		if code == "" {
+			errCh <- fmt.Errorf("no code in callback")
+			fmt.Fprintln(w, "Authorization failed. You can close this window.")
+			return
+		}
+		codeCh <- code
+		fmt.Fprintln(w, "Authorized. You can close this window and return to the terminal.")
+	})
+
+	srv := &http.Server{Handler: mux}
+	go srv.Serve(listener)
+	defer srv.Close()
+
 	authURL := config.AuthCodeURL("state-token", oauth2.AccessTypeOffline)
-	fmt.Printf("Visit this URL to authorize Gmail access:\n\n  %s\n\nPaste the auth code: ", authURL)
+	fmt.Printf("Opening browser to authorize Gmail access:\n\n  %s\n\n", authURL)
+	exec.Command("open", authURL).Start()
 
 	var code string
-	fmt.Scan(&code)
+	select {
+	case code = <-codeCh:
+	case err := <-errCh:
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	case <-time.After(3 * time.Minute):
+		fmt.Fprintln(os.Stderr, "timed out waiting for authorization")
+		os.Exit(1)
+	}
 
 	tok, err := config.Exchange(context.Background(), code)
 	if err != nil {
