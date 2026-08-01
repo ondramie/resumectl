@@ -38,8 +38,20 @@ Auto-detected when you pass a URL to `match` or `prep`:
 ## Setup
 
 ```bash
-go build -o resumectl .
+go install .
 ```
+
+This puts `resumectl` on your `$PATH` (via `$(go env GOPATH)/bin`) so you can run
+`resumectl` directly instead of `./resumectl`. Make sure that directory is on
+your `$PATH` — e.g. add this to `~/.zshrc`:
+
+```bash
+export PATH="$(go env GOPATH)/bin:$PATH"
+```
+
+After editing code, re-run `go install .` to update the installed binary.
+(`go build -o resumectl .` still works if you just want a local binary without
+installing it.)
 
 Set environment variables (`.env` or `.envrc`):
 
