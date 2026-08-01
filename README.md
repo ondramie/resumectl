@@ -93,6 +93,9 @@ resumectl why confluent
 resumectl gmail-auth   # one-time OAuth setup
 resumectl sync
 
+# Mark applications with no response in N days as ghosted (default 90)
+resumectl ghost --days 90
+
 # Run HTTP server (for iOS app)
 resumectl serve --port 8080
 ```

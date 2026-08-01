@@ -46,7 +46,7 @@ func runSync(cmd *cobra.Command, args []string) {
 	var candidates []Job
 	for _, j := range all {
 		switch j.Status {
-		case "new", "applied", "screening", "interview":
+		case "new", "applied", "screening", "interview", "ghosted":
 			candidates = append(candidates, j)
 		}
 	}
