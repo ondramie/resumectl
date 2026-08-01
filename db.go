@@ -108,7 +108,7 @@ func FindJobByQuery(query string) (*Job, error) {
 }
 
 func UpdateJobStatus(id int, status string) error {
-	validStatuses := map[string]bool{"new": true, "applied": true, "screening": true, "interview": true, "offer": true, "rejected": true, "withdrawn": true}
+	validStatuses := map[string]bool{"new": true, "applied": true, "screening": true, "interview": true, "offer": true, "rejected": true, "withdrawn": true, "ghosted": true}
 	if !validStatuses[status] {
 		return fmt.Errorf("invalid status %q: must be one of new, applied, screening, interview, offer, rejected, withdrawn", status)
 	}

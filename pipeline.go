@@ -51,6 +51,8 @@ func printFunnel() {
 			WHEN 'interview' THEN 4
 			WHEN 'offer' THEN 5
 			WHEN 'rejected' THEN 6
+			WHEN 'ghosted' THEN 7
+			WHEN 'withdrawn' THEN 8
 		END`)
 	if err != nil {
 		return
@@ -97,6 +99,8 @@ func printFunnel() {
 			colorFn = color.New(color.FgGreen).SprintFunc()
 		case "rejected":
 			colorFn = color.New(color.FgRed).SprintFunc()
+		case "ghosted":
+			colorFn = color.New(color.FgHiBlack).SprintFunc()
 		}
 		fmt.Printf("  %-12s %s %s (avg score: %d)\n", colorFn(r.status), colorFn(barStr), color.CyanString("%d", r.count), r.avgScore)
 	}

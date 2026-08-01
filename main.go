@@ -121,7 +121,7 @@ func main() {
 
 	var statusCmd = &cobra.Command{
 		Use:   "status <company|url|id> <status>",
-		Short: "Update a job's status (applied, screening, interview, offer, rejected, withdrawn)",
+		Short: "Update a job's status (applied, screening, interview, offer, rejected, ghosted, withdrawn)",
 		Args:  cobra.ExactArgs(2),
 		Run: func(cmd *cobra.Command, args []string) {
 			if err := InitDB(); err != nil {
@@ -150,6 +150,7 @@ func main() {
 	}
 	rootCmd.AddCommand(statusCmd)
 	rootCmd.AddCommand(syncCmd)
+	rootCmd.AddCommand(ghostCmd)
 
 	var gmailAuthCmd = &cobra.Command{
 		Use:   "gmail-auth",
