@@ -43,20 +43,20 @@ func runSync(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	var active []Job
+	var candidates []Job
 	for _, j := range all {
 		switch j.Status {
-		case "applied", "screening", "interview":
-			active = append(active, j)
+		case "new", "applied", "screening", "interview":
+			candidates = append(candidates, j)
 		}
 	}
 
-	if len(active) == 0 {
-		fmt.Println("No active applications to sync.")
+	if len(candidates) == 0 {
+		fmt.Println("No open applications to sync.")
 		return
 	}
 
-	fmt.Printf("Syncing %d active applications...\n", len(active))
+	fmt.Printf("Syncing %d open applications...\n", len(candidates))
 
 	query := `(interview OR "job offer" OR "offer letter" OR "not moving forward" OR "we regret" OR "thank you for applying" OR "next steps" OR "phone screen" OR "unfortunately" OR "excited to move forward" OR "hired" OR "not selected") newer_than:90d category:primary`
 
@@ -74,7 +74,7 @@ func runSync(cmd *cobra.Command, args []string) {
 
 	fmt.Printf("Found %d emails, classifying...\n", len(emails))
 
-	updates, err := classifyEmails(active, emails)
+	updates, err := classifyEmails(candidates, emails)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "classification error: %v\n", err)
 		os.Exit(1)
@@ -82,8 +82,12 @@ func runSync(cmd *cobra.Command, args []string) {
 
 	changed := 0
 	for _, u := range updates {
-		job := findJobByID(active, u.JobID)
+		job := findJobByID(candidates, u.JobID)
 		if job == nil || u.NewStatus == job.Status {
+			continue
+		}
+		if !isForwardTransition(job.Status, u.NewStatus) {
+			fmt.Printf("  %s skipping %s → %s (not a forward transition)\n", color.YellowString("!"), job.Company, u.NewStatus)
 			continue
 		}
 		if err := UpdateJobStatus(u.JobID, u.NewStatus); err != nil {
@@ -93,7 +97,7 @@ func runSync(cmd *cobra.Command, args []string) {
 		statusFn := color.YellowString
 		if u.NewStatus == "rejected" {
 			statusFn = color.RedString
-		} else if u.NewStatus == "interview" || u.NewStatus == "offer" {
+		} else if u.NewStatus == "interview" || u.NewStatus == "offer" || u.NewStatus == "applied" {
 			statusFn = color.GreenString
 		}
 		fmt.Printf("  %s %s → %s (%s)\n", color.CyanString("→"), job.Company, statusFn(u.NewStatus), u.Reason)
@@ -103,6 +107,20 @@ func runSync(cmd *cobra.Command, args []string) {
 	if changed == 0 {
 		fmt.Println("No status changes detected.")
 	}
+}
+
+var statusRank = map[string]int{"new": 0, "applied": 1, "screening": 2, "interview": 3, "offer": 4}
+
+func isForwardTransition(current, next string) bool {
+	if current == "rejected" || current == "withdrawn" {
+		return false
+	}
+	if next == "rejected" {
+		return true
+	}
+	curRank, curOK := statusRank[current]
+	nextRank, nextOK := statusRank[next]
+	return curOK && nextOK && nextRank > curRank
 }
 
 func findJobByID(jobs []Job, id int) *Job {
@@ -132,19 +150,19 @@ func classifyEmails(jobs []Job, emails []EmailSummary) ([]statusUpdate, error) {
 
 	prompt := fmt.Sprintf(`You are analyzing job application emails to update statuses.
 
-Active job applications:
+Tracked job applications:
 %s
 Recent emails:
 %s
-For each email that clearly indicates a status change for one of the active jobs, return an update.
+For each email that clearly indicates a status change for one of the tracked jobs, return an update.
 
-Valid statuses: "screening" (phone screen scheduled), "interview" (technical or onsite interview), "offer" (job offer received), "rejected" (rejection or not moving forward).
+Valid statuses: "applied" (application confirmation received — e.g. "thank you for applying"), "screening" (phone screen scheduled), "interview" (technical or onsite interview), "offer" (job offer received), "rejected" (rejection or not moving forward).
 
 Rules:
-- Only return an update when you are confident the email matches an active job
+- Only return an update when you are confident the email matches a tracked job
 - Match company names fuzzily (e.g. "Stripe" matches "stripe", "Stripe Inc")
 - Skip ambiguous, automated, or newsletter-style emails
-- Do not downgrade status (e.g. don't set "screening" if already "interview")
+- Only move a job forward (new → applied → screening → interview → offer), never backward. "rejected" can apply from any stage.
 
 Return ONLY valid JSON array (no markdown, no reasoning, no text before or after):
 [{"job_id": <id>, "new_status": "<status>", "reason": "<one short phrase>"}]
