@@ -9,6 +9,18 @@ jobs/
 .vscode
 Untitled-*.txt
 
+# Terraform (local state holds the OAuth client_secret in plaintext)
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/*.tfvars
+
+# Google OAuth credentials (client secret JSON, downloaded from Cloud Console)
+client_secret*.json
+*credentials*.json
+gmail_token.json
+
 # Xcode
 xcuserdata/
 *.xcuserstate

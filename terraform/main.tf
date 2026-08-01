@@ -39,15 +39,9 @@ resource "google_project_service" "iap" {
   disable_on_destroy = false
 }
 
-resource "google_iap_brand" "resumectl" {
-  support_email     = var.support_email
-  application_title = "resumectl"
-  project           = google_project.resumectl.number
-
-  depends_on = [google_project_service.iap]
-}
-
-resource "google_iap_client" "resumectl" {
-  display_name = "resumectl"
-  brand        = google_iap_brand.resumectl.name
-}
+# google_iap_brand/google_iap_client can't be created here: the IAP Brand API
+# requires the project to belong to a Cloud Identity/Workspace organization,
+# which a personal Google account project doesn't have. Create the OAuth
+# consent screen + Desktop app OAuth client manually in Cloud Console instead:
+# https://console.cloud.google.com/apis/credentials/consent?project=<project_id>
+# https://console.cloud.google.com/apis/credentials?project=<project_id>

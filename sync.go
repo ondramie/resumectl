@@ -146,7 +146,7 @@ Rules:
 - Skip ambiguous, automated, or newsletter-style emails
 - Do not downgrade status (e.g. don't set "screening" if already "interview")
 
-Return ONLY valid JSON array (no markdown):
+Return ONLY valid JSON array (no markdown, no reasoning, no text before or after):
 [{"job_id": <id>, "new_status": "<status>", "reason": "<one short phrase>"}]
 
 If no updates, return: []`, jobList.String(), emailList.String())
@@ -199,9 +199,34 @@ If no updates, return: []`, jobList.String(), emailList.String())
 		text = strings.TrimSpace(text)
 	}
 
+	arrText, err := lastJSONArray(text)
+	if err != nil {
+		return nil, fmt.Errorf("parse error: %v\nRaw: %s", err, text)
+	}
+
 	var updates []statusUpdate
-	if err := json.Unmarshal([]byte(text), &updates); err != nil {
+	if err := json.Unmarshal([]byte(arrText), &updates); err != nil {
 		return nil, fmt.Errorf("parse error: %v\nRaw: %s", err, text)
 	}
 	return updates, nil
+}
+
+func lastJSONArray(text string) (string, error) {
+	end := strings.LastIndex(text, "]")
+	if end == -1 {
+		return "", fmt.Errorf("no JSON array found")
+	}
+	depth := 0
+	for i := end; i >= 0; i-- {
+		switch text[i] {
+		case ']':
+			depth++
+		case '[':
+			depth--
+			if depth == 0 {
+				return text[i : end+1], nil
+			}
+		}
+	}
+	return "", fmt.Errorf("unbalanced JSON array")
 }
