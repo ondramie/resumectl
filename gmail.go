@@ -161,31 +161,45 @@ type EmailSummary struct {
 	Date    string
 }
 
-func fetchJobEmails(svc *gmail.Service, query string) ([]EmailSummary, error) {
-	result, err := svc.Users.Messages.List("me").Q(query).MaxResults(50).Do()
-	if err != nil {
-		return nil, err
-	}
+const maxSyncEmails = 500
 
+func fetchJobEmails(svc *gmail.Service, query string) ([]EmailSummary, error) {
 	var summaries []EmailSummary
-	for _, m := range result.Messages {
-		msg, err := svc.Users.Messages.Get("me", m.Id).Format("metadata").
-			MetadataHeaders("From", "Subject", "Date").Do()
+	pageToken := ""
+	for {
+		call := svc.Users.Messages.List("me").Q(query).MaxResults(100)
+		if pageToken != "" {
+			call = call.PageToken(pageToken)
+		}
+		result, err := call.Do()
 		if err != nil {
-			continue
+			return nil, err
 		}
-		s := EmailSummary{Snippet: msg.Snippet}
-		for _, h := range msg.Payload.Headers {
-			switch h.Name {
-			case "From":
-				s.From = h.Value
-			case "Subject":
-				s.Subject = h.Value
-			case "Date":
-				s.Date = h.Value
+
+		for _, m := range result.Messages {
+			msg, err := svc.Users.Messages.Get("me", m.Id).Format("metadata").
+				MetadataHeaders("From", "Subject", "Date").Do()
+			if err != nil {
+				continue
 			}
+			s := EmailSummary{Snippet: msg.Snippet}
+			for _, h := range msg.Payload.Headers {
+				switch h.Name {
+				case "From":
+					s.From = h.Value
+				case "Subject":
+					s.Subject = h.Value
+				case "Date":
+					s.Date = h.Value
+				}
+			}
+			summaries = append(summaries, s)
 		}
-		summaries = append(summaries, s)
+
+		if result.NextPageToken == "" || len(summaries) >= maxSyncEmails {
+			break
+		}
+		pageToken = result.NextPageToken
 	}
 	return summaries, nil
 }

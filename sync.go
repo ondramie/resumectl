@@ -13,10 +13,20 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var (
+	syncDays          int
+	syncAllCategories bool
+)
+
 var syncCmd = &cobra.Command{
 	Use:   "sync",
 	Short: "Sync job statuses from Gmail",
 	Run:   runSync,
+}
+
+func init() {
+	syncCmd.Flags().IntVar(&syncDays, "days", 90, "How many days back to search Gmail")
+	syncCmd.Flags().BoolVar(&syncAllCategories, "all-categories", false, "Search all Gmail categories, not just Primary")
 }
 
 type statusUpdate struct {
@@ -58,7 +68,10 @@ func runSync(cmd *cobra.Command, args []string) {
 
 	fmt.Printf("Syncing %d open applications...\n", len(candidates))
 
-	query := `(interview OR "job offer" OR "offer letter" OR "not moving forward" OR "we regret" OR "thank you for applying" OR "next steps" OR "phone screen" OR "unfortunately" OR "excited to move forward" OR "hired" OR "not selected") newer_than:90d category:primary`
+	query := fmt.Sprintf(`(interview OR "job offer" OR "offer letter" OR "not moving forward" OR "we regret" OR "thank you for applying" OR "next steps" OR "phone screen" OR "unfortunately" OR "excited to move forward" OR "hired" OR "not selected") newer_than:%dd`, syncDays)
+	if !syncAllCategories {
+		query += " category:primary"
+	}
 
 	fmt.Println("Searching Gmail...")
 	emails, err := fetchJobEmails(svc, query)
@@ -74,7 +87,7 @@ func runSync(cmd *cobra.Command, args []string) {
 
 	fmt.Printf("Found %d emails, classifying...\n", len(emails))
 
-	updates, err := classifyEmails(candidates, emails)
+	updates, err := classifyEmails(all, emails)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "classification error: %v\n", err)
 		os.Exit(1)
@@ -88,6 +101,11 @@ func runSync(cmd *cobra.Command, args []string) {
 		}
 		if !isForwardTransition(job.Status, u.NewStatus) {
 			fmt.Printf("  %s skipping %s → %s (not a forward transition)\n", color.YellowString("!"), job.Company, u.NewStatus)
+			continue
+		}
+		haystack := strings.ToLower(u.Reason + " " + job.Title)
+		if !strings.Contains(haystack, strings.ToLower(job.Company)) {
+			fmt.Printf("  %s skipping %s → %s: company not mentioned in reason (%q) — verify manually\n", color.YellowString("!"), job.Company, u.NewStatus, u.Reason)
 			continue
 		}
 		if err := UpdateJobStatus(u.JobID, u.NewStatus); err != nil {
@@ -160,8 +178,9 @@ Valid statuses: "applied" (application confirmation received — e.g. "thank you
 
 Rules:
 - Only return an update when you are confident the email matches a tracked job
-- Match company names fuzzily (e.g. "Stripe" matches "stripe", "Stripe Inc")
+- Match on the actual hiring company mentioned in the email (subject/body/sender name), not the ATS platform that sent it — e.g. an email sent via Ashby or SmartRecruiters is about the company named in the email content, not a job literally titled "ashby" or "smartrecruiters"
 - Skip ambiguous, automated, or newsletter-style emails
+- Some tracked jobs are already at status "rejected" or "withdrawn" — they're listed for context only, do not return an update for them
 - Only move a job forward (new → applied → screening → interview → offer), never backward. "rejected" can apply from any stage.
 
 Return ONLY valid JSON array (no markdown, no reasoning, no text before or after):
@@ -171,7 +190,7 @@ If no updates, return: []`, jobList.String(), emailList.String())
 
 	reqBody := map[string]interface{}{
 		"model":      "claude-sonnet-4-6",
-		"max_tokens": 1000,
+		"max_tokens": 4096,
 		"messages": []map[string]string{
 			{"role": "user", "content": prompt},
 		},
