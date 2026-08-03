@@ -16,6 +16,7 @@ import (
 var (
 	syncDays          int
 	syncAllCategories bool
+	syncDryRun        bool
 )
 
 var syncCmd = &cobra.Command{
@@ -27,7 +28,10 @@ var syncCmd = &cobra.Command{
 func init() {
 	syncCmd.Flags().IntVar(&syncDays, "days", 90, "How many days back to search Gmail")
 	syncCmd.Flags().BoolVar(&syncAllCategories, "all-categories", false, "Search all Gmail categories, not just Primary")
+	syncCmd.Flags().BoolVar(&syncDryRun, "dry-run", false, "Show what would change without writing to the database")
 }
+
+const emailBatchSize = 40
 
 type statusUpdate struct {
 	JobID     int    `json:"job_id"`
@@ -85,12 +89,20 @@ func runSync(cmd *cobra.Command, args []string) {
 		return
 	}
 
-	fmt.Printf("Found %d emails, classifying...\n", len(emails))
+	fmt.Printf("Found %d emails, classifying in batches of %d...\n", len(emails), emailBatchSize)
 
-	updates, err := classifyEmails(all, emails)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "classification error: %v\n", err)
-		os.Exit(1)
+	var updates []statusUpdate
+	for i := 0; i < len(emails); i += emailBatchSize {
+		end := i + emailBatchSize
+		if end > len(emails) {
+			end = len(emails)
+		}
+		batchUpdates, err := classifyEmails(all, emails[i:end])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "classification error (emails %d-%d): %v\n", i, end, err)
+			continue
+		}
+		updates = append(updates, batchUpdates...)
 	}
 
 	changed := 0
@@ -100,17 +112,18 @@ func runSync(cmd *cobra.Command, args []string) {
 			continue
 		}
 		if !isForwardTransition(job.Status, u.NewStatus) {
-			fmt.Printf("  %s skipping %s → %s (not a forward transition)\n", color.YellowString("!"), job.Company, u.NewStatus)
+			fmt.Printf("  %s skipping [%d] %s → %s (not a forward transition)\n", color.YellowString("!"), job.ID, job.Company, u.NewStatus)
 			continue
 		}
-		haystack := strings.ToLower(u.Reason + " " + job.Title)
-		if !strings.Contains(haystack, strings.ToLower(job.Company)) {
-			fmt.Printf("  %s skipping %s → %s: company not mentioned in reason (%q) — verify manually\n", color.YellowString("!"), job.Company, u.NewStatus, u.Reason)
+		if !strings.Contains(normalizeCompany(u.Reason), normalizeCompany(job.Company)) {
+			fmt.Printf("  %s skipping [%d] %s → %s: company not mentioned in reason (%q) — verify manually\n", color.YellowString("!"), job.ID, job.Company, u.NewStatus, u.Reason)
 			continue
 		}
-		if err := UpdateJobStatus(u.JobID, u.NewStatus); err != nil {
-			fmt.Fprintf(os.Stderr, "  error updating %s: %v\n", job.Company, err)
-			continue
+		if !syncDryRun {
+			if err := UpdateJobStatus(u.JobID, u.NewStatus); err != nil {
+				fmt.Fprintf(os.Stderr, "  error updating %s: %v\n", job.Company, err)
+				continue
+			}
 		}
 		statusFn := color.YellowString
 		if u.NewStatus == "rejected" {
@@ -118,7 +131,11 @@ func runSync(cmd *cobra.Command, args []string) {
 		} else if u.NewStatus == "interview" || u.NewStatus == "offer" || u.NewStatus == "applied" {
 			statusFn = color.GreenString
 		}
-		fmt.Printf("  %s %s → %s (%s)\n", color.CyanString("→"), job.Company, statusFn(u.NewStatus), u.Reason)
+		arrow := color.CyanString("→")
+		if syncDryRun {
+			arrow = color.CyanString("[dry-run] →")
+		}
+		fmt.Printf("  %s [%d] %s → %s (%s)\n", arrow, job.ID, job.Company, statusFn(u.NewStatus), u.Reason)
 		changed++
 	}
 
@@ -139,6 +156,16 @@ func isForwardTransition(current, next string) bool {
 	curRank, curOK := statusRank[current]
 	nextRank, nextOK := statusRank[next]
 	return curOK && nextOK && nextRank > curRank
+}
+
+func normalizeCompany(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 func findJobByID(jobs []Job, id int) *Job {

@@ -161,7 +161,7 @@ type EmailSummary struct {
 	Date    string
 }
 
-const maxSyncEmails = 500
+const maxSyncEmails = 5000
 
 func fetchJobEmails(svc *gmail.Service, query string) ([]EmailSummary, error) {
 	var summaries []EmailSummary
