@@ -125,6 +125,7 @@ func runSync(cmd *cobra.Command, args []string) {
 				continue
 			}
 		}
+		job.Status = u.NewStatus
 		statusFn := color.YellowString
 		if u.NewStatus == "rejected" {
 			statusFn = color.RedString
