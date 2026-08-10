@@ -115,6 +115,10 @@ func runSync(cmd *cobra.Command, args []string) {
 			fmt.Printf("  %s skipping [%d] %s → %s (not a forward transition)\n", color.YellowString("!"), job.ID, job.Company, u.NewStatus)
 			continue
 		}
+		if ambiguousCompanyNames[normalizeCompany(job.Company)] {
+			fmt.Printf("  %s skipping [%d] %s → %s: company name is also a known ATS/job-board name, too ambiguous to auto-match (%q) — verify manually\n", color.YellowString("!"), job.ID, job.Company, u.NewStatus, u.Reason)
+			continue
+		}
 		if !strings.Contains(normalizeCompany(u.Reason), normalizeCompany(job.Company)) {
 			fmt.Printf("  %s skipping [%d] %s → %s: company not mentioned in reason (%q) — verify manually\n", color.YellowString("!"), job.ID, job.Company, u.NewStatus, u.Reason)
 			continue
@@ -157,6 +161,17 @@ func isForwardTransition(current, next string) bool {
 	curRank, curOK := statusRank[current]
 	nextRank, nextOK := statusRank[next]
 	return curOK && nextOK && nextRank > curRank
+}
+
+var ambiguousCompanyNames = map[string]bool{
+	"ashby":           true,
+	"gem":             true,
+	"greenhouse":      true,
+	"lever":           true,
+	"workable":        true,
+	"rippling":        true,
+	"smartrecruiters": true,
+	"ats":             true,
 }
 
 func normalizeCompany(s string) string {
