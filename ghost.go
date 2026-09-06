@@ -25,15 +25,21 @@ func runGhost(cmd *cobra.Command, args []string) {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
+	user, err := CurrentUser()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
 
 	rows, err := db.Query(`
 		SELECT id, company, title, EXTRACT(DAY FROM NOW() - applied_at)::INTEGER
 		FROM jobs
-		WHERE status IN ('applied', 'screening', 'interview')
+		WHERE user_id = $1
+			AND status IN ('applied', 'screening', 'interview')
 			AND applied_at IS NOT NULL
-			AND applied_at < NOW() - ($1 || ' days')::interval
+			AND applied_at < NOW() - ($2 || ' days')::interval
 		ORDER BY applied_at ASC
-	`, ghostDays)
+	`, user.ID, ghostDays)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error querying stale jobs: %v\n", err)
 		os.Exit(1)
@@ -63,7 +69,7 @@ func runGhost(cmd *cobra.Command, args []string) {
 	}
 
 	for _, j := range jobs {
-		if err := UpdateJobStatus(j.id, "ghosted"); err != nil {
+		if err := UpdateJobStatus(user.ID, j.id, "ghosted"); err != nil {
 			fmt.Fprintf(os.Stderr, "  error updating %s: %v\n", j.company, err)
 			continue
 		}

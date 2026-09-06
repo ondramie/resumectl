@@ -128,12 +128,17 @@ func main() {
 				fmt.Fprintf(os.Stderr, "error: %v\n", err)
 				os.Exit(1)
 			}
+			user, err := CurrentUser()
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "error: %v\n", err)
+				os.Exit(1)
+			}
 			query, newStatus := args[0], args[1]
 			var id int
 			if n, err := strconv.Atoi(query); err == nil {
 				id = n
 			} else {
-				job, err := FindJobByQuery(query)
+				job, err := FindJobByQuery(user.ID, query)
 				if err != nil {
 					fmt.Fprintf(os.Stderr, "error: %v\n", err)
 					os.Exit(1)
@@ -141,7 +146,7 @@ func main() {
 				fmt.Printf("Matched: [%d] %s — %s\n", job.ID, job.Company, job.Title)
 				id = job.ID
 			}
-			if err := UpdateJobStatus(id, newStatus); err != nil {
+			if err := UpdateJobStatus(user.ID, id, newStatus); err != nil {
 				fmt.Fprintf(os.Stderr, "error: %v\n", err)
 				os.Exit(1)
 			}

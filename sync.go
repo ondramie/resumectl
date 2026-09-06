@@ -45,13 +45,19 @@ func runSync(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
+	user, err := CurrentUser()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+
 	svc, err := getGmailService()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Gmail auth error: %v\n", err)
 		os.Exit(1)
 	}
 
-	all, err := ListJobs("", 0)
+	all, err := ListJobs(user.ID, "", 0)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error loading jobs: %v\n", err)
 		os.Exit(1)
@@ -124,7 +130,7 @@ func runSync(cmd *cobra.Command, args []string) {
 			continue
 		}
 		if !syncDryRun {
-			if err := UpdateJobStatus(u.JobID, u.NewStatus); err != nil {
+			if err := UpdateJobStatus(user.ID, u.JobID, u.NewStatus); err != nil {
 				fmt.Fprintf(os.Stderr, "  error updating %s: %v\n", job.Company, err)
 				continue
 			}

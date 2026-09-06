@@ -199,21 +199,26 @@ func runMatch(cmd *cobra.Command, args []string) {
 	}
 
 	if db != nil {
-		var jobURL string
-		if len(args) > 0 {
-			jobURL = args[0]
-		} else if jobFile != "" {
-			jobURL = "file://" + jobFile
-		}
-		if jobURL != "" {
-			if err := SaveJob(jobURL, job.Company, job.Title, bestResult.Score); err != nil {
-				fmt.Fprintf(os.Stderr, "Warning: could not save to database: %v\n", err)
-			} else {
-				fmt.Printf("%s Saved to database\n", color.GreenString("✓"))
+		user, err := CurrentUser()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: could not identify account, skipping database save: %v\n", err)
+		} else {
+			var jobURL string
+			if len(args) > 0 {
+				jobURL = args[0]
+			} else if jobFile != "" {
+				jobURL = "file://" + jobFile
+			}
+			if jobURL != "" {
+				if err := SaveJob(user.ID, jobURL, job.Company, job.Title, bestResult.Score); err != nil {
+					fmt.Fprintf(os.Stderr, "Warning: could not save to database: %v\n", err)
+				} else {
+					fmt.Printf("%s Saved to database\n", color.GreenString("✓"))
 
-				outputDir := generateOutputDir(job)
-				if err := SaveMatchRun(jobURL, bestResult.Score, bestResult.StrongMatches, bestResult.Gaps, contentHash(string(resume)), contentHash(bestResult.TailoredLatex), outputDir); err != nil {
-					fmt.Fprintf(os.Stderr, "Warning: could not save match run: %v\n", err)
+					outputDir := generateOutputDir(job)
+					if err := SaveMatchRun(user.ID, jobURL, bestResult.Score, bestResult.StrongMatches, bestResult.Gaps, contentHash(string(resume)), contentHash(bestResult.TailoredLatex), outputDir); err != nil {
+						fmt.Fprintf(os.Stderr, "Warning: could not save match run: %v\n", err)
+					}
 				}
 			}
 		}
