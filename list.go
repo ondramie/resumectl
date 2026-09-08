@@ -14,11 +14,16 @@ func runList(cmd *cobra.Command, args []string) {
 		fmt.Fprintf(os.Stderr, "Error initializing database: %v\n", err)
 		os.Exit(1)
 	}
+	user, err := CurrentUser()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
 
 	status, _ := cmd.Flags().GetString("status")
 	minScore, _ := cmd.Flags().GetInt("min-score")
 
-	jobs, err := ListJobs(status, minScore)
+	jobs, err := ListJobs(user.ID, status, minScore)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error listing jobs: %v\n", err)
 		os.Exit(1)

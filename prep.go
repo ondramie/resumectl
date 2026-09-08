@@ -31,7 +31,12 @@ func runPrep(cmd *cobra.Command, args []string) {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
 			os.Exit(1)
 		}
-		dbJob, err := FindJobByQuery(query)
+		user, err := CurrentUser()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
+		dbJob, err := FindJobByQuery(user.ID, query)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
 			os.Exit(1)

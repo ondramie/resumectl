@@ -14,35 +14,41 @@ func runPipeline(cmd *cobra.Command, args []string) {
 		fmt.Fprintf(os.Stderr, "Error: could not init database: %v\n", err)
 		os.Exit(1)
 	}
+	user, err := CurrentUser()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
 
 	groupBy, _ := cmd.Flags().GetString("by")
 
-	printFunnel()
+	printFunnel(user.ID)
 	fmt.Println()
-	printTimeline()
+	printTimeline(user.ID)
 	fmt.Println()
 
 	if groupBy == "industry" {
-		printByIndustry()
+		printByIndustry(user.ID)
 	} else if groupBy == "role" {
-		printByRole()
+		printByRole(user.ID)
 	} else {
-		printByIndustry()
+		printByIndustry(user.ID)
 		fmt.Println()
-		printByRole()
+		printByRole(user.ID)
 	}
 
 	fmt.Println()
-	printActive()
+	printActive(user.ID)
 }
 
-func printFunnel() {
+func printFunnel(userID string) {
 	fmt.Println(color.New(color.Bold, color.Underline).Sprint("Pipeline Funnel"))
 	fmt.Println(strings.Repeat("─", 50))
 
 	rows, err := db.Query(`
 		SELECT status, COUNT(*), ROUND(AVG(score),0)
 		FROM jobs
+		WHERE user_id = $1
 		GROUP BY status
 		ORDER BY CASE status
 			WHEN 'new' THEN 1
@@ -53,7 +59,7 @@ func printFunnel() {
 			WHEN 'rejected' THEN 6
 			WHEN 'ghosted' THEN 7
 			WHEN 'withdrawn' THEN 8
-		END`)
+		END`, userID)
 	if err != nil {
 		return
 	}
@@ -106,7 +112,7 @@ func printFunnel() {
 	}
 }
 
-func printTimeline() {
+func printTimeline(userID string) {
 	fmt.Println(color.New(color.Bold, color.Underline).Sprint("Rejection Turnaround"))
 	fmt.Println(strings.Repeat("─", 50))
 
@@ -114,8 +120,8 @@ func printTimeline() {
 		SELECT company, title, score, applied_at, rejected_at,
 			EXTRACT(DAY FROM rejected_at - applied_at)::INTEGER as days
 		FROM jobs
-		WHERE status='rejected' AND applied_at IS NOT NULL AND rejected_at IS NOT NULL
-		ORDER BY rejected_at DESC`)
+		WHERE user_id = $1 AND status='rejected' AND applied_at IS NOT NULL AND rejected_at IS NOT NULL
+		ORDER BY rejected_at DESC`, userID)
 	if err != nil {
 		return
 	}
@@ -137,7 +143,7 @@ func printTimeline() {
 	}
 }
 
-func printByIndustry() {
+func printByIndustry(userID string) {
 	fmt.Println(color.New(color.Bold, color.Underline).Sprint("By Industry"))
 	fmt.Println(strings.Repeat("─", 50))
 
@@ -147,9 +153,9 @@ func printByIndustry() {
 			SUM(CASE WHEN status='applied' THEN 1 ELSE 0 END),
 			SUM(CASE WHEN status IN ('screening','interview') THEN 1 ELSE 0 END)
 		FROM jobs
-		WHERE industry IS NOT NULL
+		WHERE user_id = $1 AND industry IS NOT NULL
 		GROUP BY industry
-		ORDER BY COUNT(*) DESC`)
+		ORDER BY COUNT(*) DESC`, userID)
 	if err != nil {
 		return
 	}
@@ -170,7 +176,7 @@ func printByIndustry() {
 	}
 }
 
-func printByRole() {
+func printByRole(userID string) {
 	fmt.Println(color.New(color.Bold, color.Underline).Sprint("By Role Type"))
 	fmt.Println(strings.Repeat("─", 50))
 
@@ -180,9 +186,9 @@ func printByRole() {
 			SUM(CASE WHEN status='applied' THEN 1 ELSE 0 END),
 			SUM(CASE WHEN status IN ('screening','interview') THEN 1 ELSE 0 END)
 		FROM jobs
-		WHERE role_type IS NOT NULL
+		WHERE user_id = $1 AND role_type IS NOT NULL
 		GROUP BY role_type
-		ORDER BY COUNT(*) DESC`)
+		ORDER BY COUNT(*) DESC`, userID)
 	if err != nil {
 		return
 	}
@@ -203,7 +209,7 @@ func printByRole() {
 	}
 }
 
-func printActive() {
+func printActive(userID string) {
 	fmt.Println(color.New(color.Bold, color.Underline).Sprint("Active Applications (oldest first)"))
 	fmt.Println(strings.Repeat("─", 50))
 
@@ -211,8 +217,8 @@ func printActive() {
 		SELECT company, title, score, applied_at,
 			EXTRACT(DAY FROM NOW() - applied_at)::INTEGER as days_waiting
 		FROM jobs
-		WHERE status='applied' AND applied_at IS NOT NULL
-		ORDER BY applied_at ASC`)
+		WHERE user_id = $1 AND status='applied' AND applied_at IS NOT NULL
+		ORDER BY applied_at ASC`, userID)
 	if err != nil {
 		return
 	}

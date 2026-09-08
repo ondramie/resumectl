@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -16,6 +17,15 @@ import (
 var serveToken string
 var servePort int
 
+type ctxKey string
+
+const userContextKey ctxKey = "user"
+
+func userFromContext(r *http.Request) *User {
+	u, _ := r.Context().Value(userContextKey).(*User)
+	return u
+}
+
 func runServe(cmd *cobra.Command, args []string) {
 	if err := InitDB(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: could not init database: %v\n", err)
@@ -26,7 +36,11 @@ func runServe(cmd *cobra.Command, args []string) {
 		serveToken = os.Getenv("RESUMECTL_API_TOKEN")
 	}
 	if serveToken == "" {
-		fmt.Fprintf(os.Stderr, "Error: --token flag or RESUMECTL_API_TOKEN env var required\n")
+		fmt.Fprintf(os.Stderr, "Error: --token flag or RESUMECTL_API_TOKEN env var required (bootstraps your admin account)\n")
+		os.Exit(1)
+	}
+	if _, err := ensureAdminUser(serveToken); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: could not bootstrap admin account: %v\n", err)
 		os.Exit(1)
 	}
 
@@ -47,11 +61,17 @@ func runServe(cmd *cobra.Command, args []string) {
 func authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		auth := r.Header.Get("Authorization")
-		if !strings.HasPrefix(auth, "Bearer ") || strings.TrimPrefix(auth, "Bearer ") != serveToken {
+		if !strings.HasPrefix(auth, "Bearer ") {
 			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 			return
 		}
-		next(w, r)
+		user, err := LookupUserByToken(strings.TrimPrefix(auth, "Bearer "))
+		if err != nil {
+			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+			return
+		}
+		ctx := context.WithValue(r.Context(), userContextKey, user)
+		next(w, r.WithContext(ctx))
 	}
 }
 
@@ -126,7 +146,9 @@ func handleMatch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if db != nil {
-		SaveJob(req.URL, job.Company, job.Title, result.Score)
+		if user := userFromContext(r); user != nil {
+			SaveJob(user.ID, req.URL, job.Company, job.Title, result.Score)
+		}
 	}
 
 	outputDir := generateOutputDir(job)
@@ -194,8 +216,10 @@ func handlePipeline(w http.ResponseWriter, r *http.Request) {
 		DaysWaiting int    `json:"days_waiting"`
 	}
 
+	user := userFromContext(r)
+
 	var funnel []funnelRow
-	rows, err := db.Query(`SELECT status, COUNT(*), ROUND(AVG(score),0) FROM jobs GROUP BY status`)
+	rows, err := db.Query(`SELECT status, COUNT(*), ROUND(AVG(score),0) FROM jobs WHERE user_id = $1 GROUP BY status`, user.ID)
 	if err == nil {
 		defer rows.Close()
 		for rows.Next() {
@@ -210,8 +234,8 @@ func handlePipeline(w http.ResponseWriter, r *http.Request) {
 		SELECT company, title, score, applied_at,
 			EXTRACT(DAY FROM NOW() - applied_at)::INTEGER
 		FROM jobs
-		WHERE status='applied' AND applied_at IS NOT NULL
-		ORDER BY applied_at ASC`)
+		WHERE user_id = $1 AND status='applied' AND applied_at IS NOT NULL
+		ORDER BY applied_at ASC`, user.ID)
 	if err == nil {
 		defer rows2.Close()
 		for rows2.Next() {

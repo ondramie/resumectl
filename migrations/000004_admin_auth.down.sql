@@ -1,0 +1,5 @@
+ALTER TABLE jobs DROP CONSTRAINT IF EXISTS jobs_url_user_unique;
+ALTER TABLE jobs ADD CONSTRAINT jobs_url_key UNIQUE (url);
+
+ALTER TABLE users DROP COLUMN IF EXISTS is_admin;
+ALTER TABLE users DROP COLUMN IF EXISTS google_sub;
